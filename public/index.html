@@ -25,6 +25,7 @@ html,body{height:100%;margin:0;overflow:hidden;background:var(--sky);color:var(-
 .hud{position:fixed;pointer-events:none;z-index:2}
 #brand{top:calc(10px + env(safe-area-inset-top,0px));left:calc(12px + env(safe-area-inset-left,0px));font-family:var(--display);font-weight:700;font-size:20px;text-shadow:0 2px 0 rgba(0,0,0,.35)}
 #brand small{display:block;font-family:var(--body);font-weight:400;font-size:12px;color:var(--paper);opacity:.85;text-shadow:0 1px 2px rgba(0,0,0,.5)}
+#brand #brandCode{font-family:var(--display);font-weight:700;font-size:14px;letter-spacing:.12em;color:var(--sun);opacity:1;margin-top:2px}
 #tools{top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));pointer-events:auto;display:flex;gap:8px}
 button{font-family:var(--display);font-size:14px;color:var(--paper);background:var(--panel);border:2px solid rgba(243,239,226,.25);border-radius:6px;padding:8px 12px;cursor:pointer}
 button:hover{border-color:var(--sun)}
@@ -63,8 +64,9 @@ body.touch .desk-only{display:none!important}
 #online p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
 #online .row{display:flex;gap:8px;flex-wrap:wrap}
 #online .row>*{flex:1 1 auto}
-#online input{min-width:0;font:inherit;font-size:15px;padding:9px 10px;border-radius:6px;border:2px solid rgba(243,239,226,.25);background:rgba(0,0,0,.3);color:var(--paper)}
+#online input{min-width:0;font:inherit;font-size:15px;padding:9px 10px;border-radius:6px;border:2px solid rgba(243,239,226,.25);background:rgba(0,0,0,.3);color:var(--paper);-webkit-user-select:text;user-select:text}
 #online input:focus-visible{outline:3px solid var(--sun);outline-offset:1px}
+#online #joinCode{text-transform:uppercase;letter-spacing:.25em;text-align:center}
 #online .msg{min-height:1.2em;color:var(--sun)}
 .tabs{display:flex;gap:6px}
 .tabs button{flex:1}
@@ -107,7 +109,7 @@ body.touch #chatLog{bottom:calc(210px + env(safe-area-inset-bottom,0px))}
 
 <canvas id="c"></canvas>
 
-<div class="hud" id="brand">CubeWorld<small>Mundo de bloques</small></div>
+<div class="hud" id="brand">CubeWorld<small>Mundo de bloques</small><small id="brandCode" hidden></small></div>
 <div class="hud" id="tools"><button id="openWorlds" type="button">Mundos</button><button id="newWorld" type="button">Nuevo mundo</button><button id="chatBtn" type="button" hidden>Chat</button><button id="leave" type="button" hidden>Salir de la partida</button></div>
 <div class="hud" id="chatLog"></div>
 <div class="hud" id="chatBox" hidden><input id="chatIn" type="text" maxlength="120" placeholder="Escribí y apretá Enter" autocomplete="off"></div>
@@ -128,6 +130,7 @@ body.touch #chatLog{bottom:calc(210px + env(safe-area-inset-bottom,0px))}
     <div class="tabs"><button id="tabP" type="button" aria-pressed="true">Partidas</button><button id="tabU" type="button" aria-pressed="false">Buscar usuarios</button></div>
     <div id="pPartidas" style="display:grid;gap:10px">
       <div class="row"><input id="newName" type="text" maxlength="30" placeholder="Nombre de tu partida"><button id="doNew" class="primary" type="button">Crear partida</button></div>
+      <div class="row"><input id="joinCode" type="text" maxlength="4" placeholder="Código de 4 letras" aria-label="Código de la partida" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"><button id="doJoin" type="button">Entrar con código</button></div>
       <p class="msg" id="lobbyMsg"></p>
       <ul class="list" id="pList"></ul>
     </div>
@@ -553,15 +556,18 @@ wName.addEventListener('keydown',e=>{if(e.key==='Enter')saveWorld();});
 
 /* ---------- En línea ---------- */
 const $=id=>document.getElementById(id);
-let online=false, net=null, netInfo=null, token='', myName='', lastSend=0, dirty=false, lastRebuild=0, lobbyTimer=null;
+let online=false, net=null, netInfo=null, token='', myName='', lastSend=0, dirty=false, lastRebuild=0, lobbyTimer=null, ultimaLista='';
 const others=new Map();
 function store(k,v){try{v==null?localStorage.removeItem(k):localStorage.setItem(k,v);}catch(e){}}
 function load(k){try{return localStorage.getItem(k)||'';}catch(e){return '';}}
 token=load('cw_token');myName=load('cw_name');
 
 async function api(path,opt){
-  const r=await fetch(path,opt);let d={};try{d=await r.json();}catch(e){}
+  let r,d={};
+  try{r=await fetch(path,opt);}catch(e){return {err:'No se pudo conectar con el servidor. Revisá tu internet.',status:0};}
+  try{d=await r.json();}catch(e){}
   if(!r.ok&&!d.err)d.err='No se pudo conectar con el servidor.';
+  d.status=r.status;
   return d;
 }
 function show(view){
@@ -569,14 +575,14 @@ function show(view){
   $('vLogin').hidden=view!=='login';
   $('vLobby').hidden=view!=='lobby';
   clearInterval(lobbyTimer);
-  if(view==='lobby'){$('meName').textContent=myName;pintarPjs();refreshPartidas();lobbyTimer=setInterval(refreshPartidas,5000);}
+  if(view==='lobby'){$('meName').textContent=myName;$('lobbyMsg').textContent='';ultimaLista='';pintarPjs();refreshPartidas();lobbyTimer=setInterval(refreshPartidas,5000);}
   if(view==='login'){$('uName').value=myName;$('loginMsg').textContent='';setTimeout(()=>$(myName?'uPass':'uName').focus(),50);}
 }
 async function openOnline(){
   $('start').hidden=true;
   if(!token){show('login');return;}
   const d=await api('/api/yo?token='+encodeURIComponent(token));
-  if(d.ok){myName=d.name;tengo=d.tengo||['brasa'];show('lobby');}else{token='';store('cw_token',null);show('login');}
+  if(d.ok){myName=d.name;tengo=d.tengo||['brasa'];show('lobby');}else{if(d.status===401){token='';store('cw_token',null);}show('login');}
 }
 async function login(crear){
   const name=$('uName').value.trim(),pass=$('uPass').value;
@@ -600,14 +606,17 @@ function li(title,sub,dotClass,btnText,onClick){
 }
 async function refreshPartidas(){
   const d=await api('/api/partidas');
+  // sin cambios no se redibuja: así un toque en «Entrar» no se pierde porque la lista se renovó justo en ese momento
+  const firma=JSON.stringify(d.err?[d.err]:d.lista);
+  if(firma===ultimaLista)return;
+  ultimaLista=firma;
   const ul=$('pList');
-  if(d.err){$('lobbyMsg').textContent=d.err;return;}
-  ul.textContent='';
-  if(!d.lista.length){$('lobbyMsg').textContent='No hay partidas todavía. Creá la primera.';return;}
-  $('lobbyMsg').textContent='';
+  ul.textContent='';   // el mensaje de arriba (lobbyMsg) es solo de lo que hace la persona: acá no se toca
+  if(d.err){ul.append(li(d.err,''));return;}
+  if(!d.lista.length){ul.append(li('No hay partidas todavía','Creá la primera.'));return;}
   for(const p of d.lista){
     const lleno=p.jugadores>=p.max;
-    const sub='Creada por '+p.host+' · '+p.jugadores+'/'+p.max+' jugadores'+(p.nombres.length?' · '+p.nombres.slice(0,4).join(', '):'');
+    const sub='Código '+p.code+' · Creada por '+p.host+' · '+p.jugadores+'/'+p.max+' jugadores'+(p.nombres.length?' · '+p.nombres.slice(0,4).join(', '):'');
     ul.append(li(p.nombre,sub,p.jugadores?'on':'',lleno?'Llena':'Entrar',()=>{if(!lleno)joinPartida(p.code);}));
   }
 }
@@ -616,6 +625,27 @@ async function crearPartida(){
   const d=await api('/api/partidas',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token,nombre:$('newName').value})});
   if(d.err){$('lobbyMsg').textContent=d.err;if(String(d.err).includes('Sesión'))show('login');return;}
   $('newName').value='';joinPartida(d.code);
+}
+const limpiarCodigo=v=>String(v||'').toUpperCase().replace(/[^A-Z]/g,'').slice(0,4);
+async function entrarConCodigo(){
+  const code=limpiarCodigo($('joinCode').value);
+  if(code.length!==4){$('lobbyMsg').textContent='El código son 4 letras.';return;}
+  $('lobbyMsg').textContent='Buscando la partida '+code+'…';
+  const d=await api('/api/codigo/'+code);
+  if(d.status===404){$('lobbyMsg').textContent='Esa partida no existe. Revisá el código.';return;}
+  if(!d.ok){$('lobbyMsg').textContent=d.err;return;}
+  $('joinCode').value='';
+  joinPartida(code);
+}
+// el WebSocket que no se abre no dice por qué: se averigua preguntando
+async function porQueNoEntro(code){
+  const d=await api('/api/codigo/'+code);
+  if(d.status===404)return 'Esa partida no existe. Revisá el código.';
+  if(!d.ok)return d.err;
+  const y=await api('/api/yo?token='+encodeURIComponent(token));
+  if(y.status===401){token='';store('cw_token',null);show('login');$('loginMsg').textContent='Tu sesión venció. Entrá de nuevo.';return '';}
+  if(d.jugadores>=d.max)return 'La partida «'+d.nombre+'» está llena ('+d.jugadores+'/'+d.max+').';
+  return 'No pude entrar a la partida '+code+'. Probá de nuevo.';
 }
 let searchT=null;
 async function buscar(){
@@ -759,13 +789,16 @@ function setHud(){
   const n=others.size+1;
   $('brand').childNodes[0].nodeValue='CubeWorld';
   $('brand').querySelector('small').textContent=online?('«'+netInfo.nombre+'» · '+n+(n===1?' jugador':' jugadores')):'Mundo de bloques';
+  // el código va en su propia línea: en el celular los botones de arriba tapan lo que se pase de la primera
+  $('brandCode').hidden=!online;
+  if(online)$('brandCode').textContent='Código '+netInfo.code;
   $('openWorlds').hidden=$('newWorld').hidden=online;
   $('leave').hidden=$('chatBtn').hidden=!online;
 }
 
 function joinPartida(code){
   if(net){try{net.close();}catch(e){}}
-  $('lobbyMsg').textContent='Entrando a la partida…';
+  $('lobbyMsg').textContent='Entrando a la partida '+code+'…';
   const ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/api/partida/'+code+'?token='+encodeURIComponent(token)+'&pj='+encodeURIComponent(miPj));
   net=ws;let entro=false;
   ws.onmessage=ev=>{
@@ -789,7 +822,7 @@ function joinPartida(code){
     if(net!==ws)return;
     net=null;
     const estaba=online;online=false;clearOthers();
-    if(!entro){$('lobbyMsg').textContent='No se pudo entrar. La partida puede estar llena o tu sesión vencida.';return;}
+    if(!entro){porQueNoEntro(code).then(t=>{if(t)$('lobbyMsg').textContent=t;});return;}
     if(estaba){
       playing=false;if(document.pointerLockElement)document.exitPointerLock();
       newWorld();setHud();show('lobby');
@@ -828,6 +861,9 @@ $('backStart2').addEventListener('click',()=>{show(null);$('start').hidden=false
 $('logout').addEventListener('click',()=>{token='';store('cw_token',null);show('login');});
 $('doNew').addEventListener('click',crearPartida);
 $('newName').addEventListener('keydown',e=>{if(e.key==='Enter')crearPartida();});
+$('doJoin').addEventListener('click',entrarConCodigo);
+$('joinCode').addEventListener('keydown',e=>{if(e.key==='Enter')entrarConCodigo();});
+$('joinCode').addEventListener('input',e=>{const v=limpiarCodigo(e.target.value);if(v!==e.target.value)e.target.value=v;});
 $('tabP').addEventListener('click',()=>tab('p'));
 $('tabU').addEventListener('click',()=>tab('u'));
 $('uSearch').addEventListener('input',()=>{clearTimeout(searchT);searchT=setTimeout(buscar,250);});

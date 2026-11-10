@@ -20,6 +20,9 @@ const lobby = env => env.LOBBY.get(env.LOBBY.idFromName('global'));
 const cuentas = env => env.CUENTAS.get(env.CUENTAS.idFromName('global'));
 const post = (stub, path, body) => stub.fetch('https://interno' + path, { method: 'POST', body: JSON.stringify(body) });
 const PJS = ['brasa', 'chispa', 'vela', 'filo', 'tosca', 'ronin'];   // skins: todas gratis
+// Un socket que se está cerrando (2) o ya cerrado (3) no es un jugador: con fechas de compatibilidad
+// viejas sigue apareciendo en getWebSockets() hasta que termina el cierre, y contaba como gente de más.
+const abierto = w => w.readyState !== 2 && w.readyState !== 3;
 
 /* ================= el Worker ================= */
 export default {
@@ -61,9 +64,20 @@ export default {
         return json({ lista: lista.map(u => ({ ...u, partida: donde[u.name.toLowerCase()] || null })) });
       }
 
+      // datos de una partida a partir de su código (para entrar escribiéndolo)
+      const porCodigo = p.match(/^\/api\/codigo\/([A-Za-z]{4})$/);
+      if (porCodigo && req.method === 'GET') {
+        const r = await lobby(env).fetch('https://interno/info?code=' + porCodigo[1].toUpperCase());
+        if (!r.ok) return json({ err: 'Esa partida no existe. Revisá el código.' }, 404);
+        return json({ ok: true, ...(await r.json()) });
+      }
+
       const sala = p.match(/^\/api\/partida\/([A-Z]{4})$/);
       if (sala) {
         if (req.headers.get('Upgrade') !== 'websocket') return new Response('Acá va un WebSocket', { status: 426 });
+        // si el código no existe ni se despierta el objeto de esa partida
+        const existe = await lobby(env).fetch('https://interno/info?code=' + sala[1]);
+        if (!existe.ok) return new Response('Esa partida no existe', { status: 404 });
         const destino = new URL(req.url);
         destino.searchParams.set('code', sala[1]);
         return env.MUNDOS.get(env.MUNDOS.idFromName(sala[1])).fetch(new Request(destino, req));
@@ -133,8 +147,8 @@ export class Lobby {
     }
 
     if (p === '/info') {
-      const f = this.sql.exec('SELECT code, nombre, host FROM partidas WHERE code = ?', url.searchParams.get('code')).toArray()[0];
-      return f ? json(f) : json({ err: 'Esa partida no existe.' }, 404);
+      const f = this.sql.exec('SELECT code, nombre, host, jugadores FROM partidas WHERE code = ?', url.searchParams.get('code')).toArray()[0];
+      return f ? json({ ...f, max: MAX_PARTIDA }) : json({ err: 'Esa partida no existe.' }, 404);
     }
 
     if (p === '/aviso') {
@@ -172,11 +186,13 @@ export class Mundo {
   setMeta(k, v) { this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, String(v)); }
   datos(ws) { try { return ws.deserializeAttachment() || {}; } catch (e) { return {}; } }
   enviar(ws, o) { try { ws.send(JSON.stringify(o)); } catch (e) {} }
+  vivos() { return this.ctx.getWebSockets().filter(abierto); }
   todos(o, menos) {
     const s = JSON.stringify(o);
-    for (const w of this.ctx.getWebSockets()) if (w !== menos) { try { w.send(s); } catch (e) {} }
+    for (const w of this.vivos()) if (w !== menos) { try { w.send(s); } catch (e) {} }
   }
-  nombres(menos) { return this.ctx.getWebSockets().filter(w => w !== menos).map(w => this.datos(w).name).filter(Boolean); }
+  nombres(menos) { return this.vivos().filter(w => w !== menos).map(w => this.datos(w).name).filter(Boolean); }
+  igual(w, name) { return (this.datos(w).name || '').toLowerCase() === String(name || '').toLowerCase(); }
   async avisarLobby(menos) {
     const code = this.meta('code');
     if (code) await post(lobby(this.env), '/aviso', { code, nombres: this.nombres(menos) });
@@ -194,12 +210,12 @@ export class Mundo {
     const partida = await info.json();
 
     // la misma cuenta entrando de nuevo: se cierra la conexión vieja
-    for (const w of this.ctx.getWebSockets()) {
-      if ((this.datos(w).name || '').toLowerCase() === q.name.toLowerCase()) {
+    for (const w of this.vivos()) {
+      if (this.igual(w, q.name)) {
         try { w.close(4000, 'Entraste desde otro lado'); } catch (e) {}
       }
     }
-    const abiertas = this.ctx.getWebSockets().filter(w => (this.datos(w).name || '').toLowerCase() !== q.name.toLowerCase());
+    const abiertas = this.vivos().filter(w => !this.igual(w, q.name));
     if (abiertas.length >= MAX_PARTIDA) return new Response('Partida llena', { status: 503 });
 
     if (!this.meta('seed')) this.setMeta('seed', Math.floor(Math.random() * 1e9));
@@ -248,7 +264,9 @@ export class Mundo {
   async webSocketClose(ws) {
     const n = this.datos(ws).name;
     try { ws.close(); } catch (e) {}
-    if (n) this.todos({ t: 'sale', name: n }, ws);
+    // si esa misma cuenta ya volvió a entrar por otra conexión, no se avisa que salió
+    const sigue = n && this.vivos().some(w => w !== ws && this.igual(w, n));
+    if (n && !sigue) this.todos({ t: 'sale', name: n }, ws);
     await this.avisarLobby(ws);
   }
   async webSocketError(ws) { await this.webSocketClose(ws); }
