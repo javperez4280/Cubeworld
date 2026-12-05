@@ -6,6 +6,7 @@ import { Inventory, Furnaces, newStack } from './inventory.js';
 import { moveEnt, collides, inWater } from './physics.js';
 import * as UI from './ui.js';
 import * as NET from './net.js';
+import { modeloPJ, getSkin, onSkinChange, renderPicker, PJ } from './skins.js';
 
 const $ = id => document.getElementById(id);
 const isTouch = matchMedia('(pointer:coarse)').matches;
@@ -51,6 +52,26 @@ const selBox = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeome
 selBox.visible = false; scene.add(selBox);
 const crack = new THREE.Mesh(new THREE.BoxGeometry(1.012, 1.012, 1.012), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
 crack.visible = false; scene.add(crack);
+
+/* ---------- tu personaje (se ve en tercera persona) ---------- */
+let me = null, meMats = [], meLightT = 0;
+function buildMe() {
+  if (me) scene.remove(me);
+  me = new THREE.Group();
+  const mod = modeloPJ(getSkin()); mod.scale.setScalar(1.25); me.add(mod);
+  me.userData.cuerpo = mod.userData.cuerpo; me.userData.ph = 0;
+  meMats = []; me.traverse(o => { if (o.isMesh && o.material.color) meMats.push([o.material, o.material.color.clone()]); });
+  me.visible = false; scene.add(me);
+}
+buildMe();
+onSkinChange(() => buildMe());
+const VIEWS = ['Primera persona', 'Cámara desde atrás', 'Cámara de frente'];
+let view = Math.max(0, Math.min(2, +lsGet('cw2_view') || 0));
+function toggleView() {
+  view = (view + 1) % 3;
+  lsSet('cw2_view', String(view));
+  toast(VIEWS[view]); syncHud();
+}
 
 /* ---------- estado ---------- */
 const S = {
@@ -108,6 +129,7 @@ addEventListener('keydown', e => {
   if (/^Digit[1-9]$/.test(e.code)) select(+e.code.slice(5) - 1);
   if (e.code === 'KeyE') { e.preventDefault(); openInventory(); }
   if (e.code === 'KeyQ') dropHeld(e.ctrlKey);
+  if (e.code === 'KeyV' || e.code === 'F5') { e.preventDefault(); toggleView(); }
 });
 addEventListener('keyup', e => { keys[e.code] = false; });
 addEventListener('blur', () => { for (const k in keys) keys[k] = false; mouseL = mouseR = false; });
@@ -170,6 +192,7 @@ holdBtn('bBreak', () => { touchBreak = true; breakEdge = true; }, () => { touchB
 holdBtn('bPlace', () => { rTimer = .35; mouseR = true; useAction(); }, () => { mouseR = false; });
 $('bInv').addEventListener('click', () => openInventory());
 $('bPause').addEventListener('click', () => pause());
+$('bView').addEventListener('click', () => { if (inGame()) toggleView(); });
 
 function jumpPress() {
   const now = performance.now();
@@ -252,9 +275,10 @@ $('respawn').addEventListener('click', () => {
 });
 
 /* ---------- mirar y apuntar ---------- */
+const eye = () => ({ x: P.x, y: P.y + EYE, z: P.z });
 function lookDir() { const cp = Math.cos(pitch); return { x: -Math.sin(yaw) * cp, y: Math.sin(pitch), z: -Math.cos(yaw) * cp }; }
 function raycast(maxD) {
-  const o = camera.position, d = lookDir(), W = S.world;
+  const o = eye(), d = lookDir(), W = S.world;
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
   const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
   const tdx = Math.abs(1 / d.x), tdy = Math.abs(1 / d.y), tdz = Math.abs(1 / d.z);
@@ -358,7 +382,7 @@ function dropHeld(all) {
 function interact(dt) {
   const showSel = inGame() && !modal() && P.alive;
   const h = showSel ? raycast(reach()) : null;
-  const mob = showSel && S.mobs ? S.mobs.rayHit(camera.position, lookDir(), reach()) : null;
+  const mob = showSel && S.mobs ? S.mobs.rayHit(eye(), lookDir(), reach()) : null;
   const target = mob && (!h || mob.t < h.t) ? mob : null;
   selBox.visible = !!h && !target;
   if (h) selBox.position.set(h.x + .5, h.y + .5, h.z + .5);
@@ -485,9 +509,9 @@ function updateFog() {
 function syncHud() {
   const g = inGame(), busy = modal();
   $('bar').hidden = !g;
-  $('cross').hidden = !g || busy || !P.alive;
+  $('cross').hidden = !g || busy || !P.alive || view === 2;
   $('stick').hidden = $('pad').hidden = !g || busy || !P.alive;
-  $('bInv').hidden = $('bPause').hidden = !g || busy;
+  $('bInv').hidden = $('bPause').hidden = $('bView').hidden = !g || busy;
   $('bDown').hidden = !P.fly;
   $('chatBtn').hidden = $('leave').hidden = !g || !NET.isOnline() || busy;
   $('hint').hidden = locked || !g || isTouch || lockFailed || busy;
@@ -595,6 +619,7 @@ function toMenu() {
 }
 function showStart() {
   $('start').hidden = false; $('modes').hidden = false; $('modeChoice').hidden = true;
+  renderPicker($('skinList'), $('skinName'));
   if (!S.world || S.mode !== 'menu') { startGame('menu'); P.y = S.spawn.y + 8; }
   syncHud();
 }
@@ -684,6 +709,45 @@ NET.initNet({
   showStart: () => showStart(),
 });
 
+/* ---------- cámara: primera persona, desde atrás o de frente ---------- */
+function placeCamera(bob, dt) {
+  const ex = P.x, ey = P.y + EYE, ez = P.z;
+  const third = view > 0 && inGame() && S.mode !== 'menu';
+  if (me) {
+    me.visible = third && P.alive;
+    if (me.visible) {
+      me.position.set(P.x, P.y, P.z); me.rotation.y = yaw;
+      const mov = Math.hypot(P.vx, P.vz) > .4 && P.ground;
+      me.userData.ph += dt * (mov ? 11 : 2.5);
+      me.userData.cuerpo.position.y = Math.abs(Math.sin(me.userData.ph)) * (mov ? .09 : .025);
+      meLightT -= dt;
+      if (meLightT <= 0 && S.world) {
+        meLightT = .25;
+        const L = S.world.lightAt(P.x, P.y + .6, P.z, S.dayF);
+        for (const [m, base] of meMats) m.color.copy(base).multiplyScalar(L);
+      }
+    }
+  }
+  if (!third) { camera.position.set(ex, ey + bob, ez); camera.rotation.set(pitch, yaw, 0); return; }
+  // desde atrás: detrás de los ojos; de frente: delante del personaje, un poco más arriba y mirándolo
+  let ox = ex, oy = ey, oz = ez, vx, vy, vz;
+  if (view === 1) { const d = lookDir(); vx = -d.x; vy = -d.y; vz = -d.z; }
+  else {
+    oy = P.y + 1.1;
+    const e = Math.max(-.25, Math.min(1.1, .3 - pitch));
+    vx = -Math.sin(yaw) * Math.cos(e); vy = Math.sin(e); vz = -Math.cos(yaw) * Math.cos(e);
+  }
+  // se acerca si hay una pared en el medio
+  let dist = view === 1 ? 4 : 3.6;
+  for (let t = .3; t <= dist; t += .1) {
+    const b = S.world.get(Math.floor(ox + vx * t), Math.floor(oy + vy * t), Math.floor(oz + vz * t));
+    if (b && b !== B.WATER && BLOCKS[b] && (BLOCKS[b].opaque || b === UNLOADED)) { dist = Math.max(.3, t - .3); break; }
+  }
+  camera.position.set(ox + vx * dist, oy + vy * dist, oz + vz * dist);
+  if (view === 1) camera.rotation.set(pitch, yaw, 0);
+  else camera.lookAt(ox, oy, oz);
+}
+
 /* ---------- bucle ---------- */
 function resize() { const w = innerWidth, h = innerHeight; renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
@@ -719,8 +783,7 @@ function frame(now) {
   }
   if (S.mode === 'menu') yaw += dt * .05;
   const bob = P.ground && Math.hypot(P.vx, P.vz) > .5 && !reduceMotion ? Math.sin(now / 95) * .04 : 0;
-  camera.position.set(P.x, P.y + EYE + bob, P.z);
-  camera.rotation.set(pitch, yaw, 0);
+  placeCamera(bob, dt);
   updateSky();
   if (!reduceMotion) for (const c of clouds.children) {
     c.position.x += dt * .8;

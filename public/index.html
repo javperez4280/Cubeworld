@@ -147,6 +147,8 @@ select{font:inherit;font-size:14px;background:rgba(0,0,0,.35);color:var(--paper)
 .pj img{width:100%;max-width:56px;height:auto;aspect-ratio:1;display:block}
 .pj[aria-pressed="true"]{border-color:var(--sun);background:rgba(242,193,78,.18)}
 .lbl{font-family:var(--display);font-size:14px;color:var(--paper);margin:0}
+.skin{display:grid;gap:6px}
+.card p.lbl{color:var(--paper)}
 #chatLog{left:calc(12px + env(safe-area-inset-left,0px));bottom:calc(var(--s) + 70px + env(safe-area-inset-bottom,0px));display:grid;gap:3px;max-width:min(360px,70vw);font-size:13px}
 #chatLog div{background:rgba(22,30,24,.65);padding:3px 8px;border-radius:4px;transition:opacity .6s}
 #chatLog b{color:var(--sun);font-weight:500}
@@ -184,6 +186,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
 <div class="hud" id="tools">
   <button id="bInv" type="button" hidden>Inventario</button>
   <button id="chatBtn" type="button" hidden>Chat</button>
+  <button id="bView" type="button" hidden>Cámara</button>
   <button id="bPause" type="button" hidden>Pausa</button>
   <button id="leave" type="button" hidden>Salir de la partida</button>
 </div>
@@ -224,6 +227,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
   <div class="card">
     <h1>CubeWorld</h1>
     <p>Un mundo de bloques enorme. Sobreviví la noche, juntá materiales, crafteá herramientas y volá con alas de plumas.</p>
+    <div class="skin"><p class="lbl">Tu personaje: <span id="skinName"></span></p><div class="pjs" id="skinList"></div></div>
     <div class="modes" id="modes">
       <button id="mSurv" class="primary" type="button">Supervivencia<small>Vida, hambre, mobs, minerales y crafteo</small></button>
       <button id="mCrea" type="button">Creativo<small>Todos los bloques y podés volar</small></button>
@@ -246,6 +250,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
         <dt>E</dt><dd>Inventario y crafteo</dd>
         <dt>1–9 / rueda</dt><dd>Elegir casillero</dd>
         <dt>Q</dt><dd>Tirar un ítem</dd>
+        <dt>V</dt><dd>Cambiar la cámara (primera persona, desde atrás, de frente)</dd>
         <dt>Esc</dt><dd>Pausa</dd>
       </dl>
       <dl class="touch-only">
@@ -254,6 +259,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
         <dt>Romper</dt><dd>Mantené apretado para romper o pegar</dd>
         <dt>Usar</dt><dd>Poner, comer, equipar, abrir mesa u horno</dd>
         <dt>Saltar</dt><dd>Dos toques rápidos para volar en creativo</dd>
+        <dt>Cámara</dt><dd>Ver a tu personaje desde atrás o de frente</dd>
       </dl>
     </details>
   </div>
