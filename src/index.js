@@ -8,7 +8,7 @@
               es único en los dos juegos y se entra con la misma contraseña.
    - DB (D1): mundos guardados del modo un jugador. */
 
-const W = 56, H = 32, D = 56, TOTAL = W * H * D;   // tamaño del mundo (igual que en el juego)
+const WH = 96, LIM = 1_000_000, MAX_BLOQUE = 20;    // alto del mundo (igual que en el juego) y límites de lo que se acepta
 const MAX_PARTIDA = 12;                             // jugadores por partida
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';          // sin I ni O
 const DIA = 24 * 60 * 60 * 1000;
@@ -178,7 +178,8 @@ export class Mundo {
     this.ctx = ctx;
     this.env = env;
     this.sql = ctx.storage.sql;
-    this.sql.exec('CREATE TABLE IF NOT EXISTS cambios(i INTEGER PRIMARY KEY, b INTEGER)');
+    // mundo grande por chunks: cada cambio se guarda por su coordenada "x,y,z" (la tabla vieja «cambios» ya no se usa)
+    this.sql.exec('CREATE TABLE IF NOT EXISTS cambios2(k TEXT PRIMARY KEY, b INTEGER)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT)');
   }
 
@@ -227,8 +228,8 @@ export class Mundo {
     const pj = PJS.includes(pedido) ? pedido : 'brasa';
     par[1].serializeAttachment({ name: q.name, pj, x: 0, y: 0, z: 0, yaw: 0 });
 
-    const cambios = [];
-    for (const f of this.sql.exec('SELECT i, b FROM cambios')) cambios.push(f.i, f.b);
+    const cambios = [];                                 // lista plana: x, y, z, bloque, x, y, z, bloque...
+    for (const f of this.sql.exec('SELECT k, b FROM cambios2')) { const [x, y, z] = f.k.split(',').map(Number); cambios.push(x, y, z, f.b); }
     this.enviar(par[1], {
       t: 'init', yo: q.name, pj, code, nombre: partida.nombre, host: partida.host,
       seed: Number(this.meta('seed')), cambios,
@@ -251,10 +252,11 @@ export class Mundo {
       ws.serializeAttachment(d);
       this.todos({ t: 'pos', ...d }, ws);
     } else if (m.t === 'bloque') {
-      const i = m.i | 0, b = m.b | 0;
-      if (i < 0 || i >= TOTAL || b < 0 || b > 7) return;
-      this.sql.exec('INSERT INTO cambios (i, b) VALUES (?, ?) ON CONFLICT(i) DO UPDATE SET b = excluded.b', i, b);
-      this.todos({ t: 'bloque', i, b }, ws);
+      const ok = v => Number.isInteger(v);
+      const { x, y, z, b } = m;
+      if (![x, y, z, b].every(ok) || Math.abs(x) > LIM || Math.abs(z) > LIM || y < 0 || y >= WH || b < 0 || b > MAX_BLOQUE) return;
+      this.sql.exec('INSERT INTO cambios2 (k, b) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET b = excluded.b', x + ',' + y + ',' + z, b);
+      this.todos({ t: 'bloque', x, y, z, b }, ws);
     } else if (m.t === 'chat') {
       const txt = String(m.txt || '').trim().slice(0, 120);
       if (txt) this.todos({ t: 'chat', name: yo.name, txt });
@@ -308,12 +310,12 @@ async function apiMundos(req, env, url) {
   if (req.method === 'PUT') {
     const body = await req.json();
     const semilla = Number(body.semilla);
-    const cambios = body.cambios;
-    if (!Number.isInteger(semilla) || !Array.isArray(cambios) || !cambios.every(Number.isInteger)) {
+    const estado = body.estado;                       // todo el mundo: semilla, cambios, jugador, inventario...
+    if (!Number.isInteger(semilla) || !estado || typeof estado !== 'object' || Array.isArray(estado) || estado.v !== 2) {
       return json({ error: 'Datos inválidos' }, 400);
     }
-    const datos = JSON.stringify(cambios);
-    if (datos.length > 1_000_000) return json({ error: 'Mundo demasiado grande' }, 413);
+    const datos = JSON.stringify(estado);
+    if (datos.length > 1_900_000) return json({ error: 'Mundo demasiado grande' }, 413);
     await env.DB.prepare(
       `INSERT INTO mundos (nombre, semilla, datos, actualizado) VALUES (?, ?, ?, datetime('now'))
        ON CONFLICT(nombre) DO UPDATE SET semilla = excluded.semilla, datos = excluded.datos, actualizado = excluded.actualizado`
