@@ -194,6 +194,27 @@ $('bInv').addEventListener('click', () => openInventory());
 $('bPause').addEventListener('click', () => pause());
 $('bView').addEventListener('click', () => { if (inGame()) toggleView(); });
 
+/* ---------- pantalla completa ---------- */
+const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+const fsOK = !!(document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen);
+async function toggleFull() {
+  try {
+    if (fsEl()) { await (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const el = document.documentElement;
+    await (el.requestFullscreen || el.webkitRequestFullscreen).call(el, { navigationUI: 'hide' });
+    if (isTouch && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+  } catch (e) { toast('Este navegador no deja usar pantalla completa'); }
+}
+function fullLabels() {
+  const t = fsEl() ? 'Salir de pantalla completa' : 'Pantalla completa';
+  for (const id of ['pFull', 'sFull']) $(id).textContent = t;
+  $('bFull').textContent = fsEl() ? 'Achicar' : 'Agrandar';         // corto, para que entre arriba en el celu
+}
+for (const id of ['bFull', 'pFull', 'sFull']) $(id).addEventListener('click', () => { toggleFull(); });
+document.addEventListener('fullscreenchange', () => { fullLabels(); resize(); });
+document.addEventListener('webkitfullscreenchange', () => { fullLabels(); resize(); });
+$('pFull').hidden = $('sFull').hidden = !fsOK;
+
 function jumpPress() {
   const now = performance.now();
   if (creativeLike() && now - lastJump < 300) { P.fly = !P.fly; P.vy = 0; toast(P.fly ? 'Volando' : 'Caminando'); lastJump = 0; syncHud(); return; }
@@ -512,6 +533,7 @@ function syncHud() {
   $('cross').hidden = !g || busy || !P.alive || view === 2;
   $('stick').hidden = $('pad').hidden = !g || busy || !P.alive;
   $('bInv').hidden = $('bPause').hidden = $('bView').hidden = !g || busy;
+  $('bFull').hidden = !g || busy || !fsOK || !isTouch;
   $('bDown').hidden = !P.fly;
   $('chatBtn').hidden = $('leave').hidden = !g || !NET.isOnline() || busy;
   $('hint').hidden = locked || !g || isTouch || lockFailed || busy;

@@ -190,6 +190,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
 <div class="hud" id="tools">
   <button id="bInv" type="button" hidden>Inventario</button>
   <button id="chatBtn" type="button" hidden>Chat</button>
+  <button id="bFull" type="button" hidden>Agrandar</button>
   <button id="bView" type="button" hidden>Cámara</button>
   <button id="bPause" type="button" hidden>Pausa</button>
   <button id="leave" type="button" hidden>Salir de la partida</button>
@@ -243,6 +244,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
       <button id="mcNew" type="button">Mundo nuevo</button>
       <button id="mcBack" class="link" type="button">Volver</button>
     </div>
+    <button id="sFull" class="link" type="button" hidden>Pantalla completa</button>
     <details>
       <summary>Controles</summary>
       <dl class="desk-only">
@@ -277,6 +279,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
   <div class="card">
     <h2>Pausa</h2>
     <button id="pResume" class="primary" type="button">Seguir jugando</button>
+    <button id="pFull" type="button" hidden>Pantalla completa</button>
     <button id="pWorlds" type="button">Mundos guardados en la nube</button>
     <label>Distancia de visión
       <select id="pDist"><option value="3">Corta</option><option value="4">Media</option><option value="6">Lejos</option><option value="8">Muy lejos</option></select>
