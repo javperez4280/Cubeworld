@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CubeWorld</title>
+<link rel="icon" type="image/png" href="logo.png?v=1">
+<link rel="apple-touch-icon" href="logo.png?v=1">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@500;700&family=Rubik:wght@400;500&display=swap">
 <style>
@@ -76,6 +78,8 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 .card h2{font-family:var(--display);font-size:26px;margin:0;color:var(--sun)}
 .card p{margin:0;font-size:13px;line-height:1.45;color:var(--muted)}
 #start{z-index:5;background:rgba(20,40,30,.25)}
+#start .head{display:flex;align-items:center;gap:14px}
+#start .head img{width:84px;height:84px;border-radius:18px;flex:0 0 auto;box-shadow:0 3px 0 rgba(0,0,0,.35)}
 #start h1{font-family:var(--display);font-weight:700;font-size:42px;margin:0;line-height:1;color:var(--sun);text-shadow:0 3px 0 #7a5a1c}
 .modes{display:grid;gap:8px}
 .modes button{display:grid;gap:2px;text-align:left;font-size:18px;padding:10px 14px}
@@ -225,7 +229,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
 
 <div id="start" class="screen">
   <div class="card">
-    <h1>CubeWorld</h1>
+    <div class="head"><img src="logo.png?v=1" alt="" width="84" height="84"><h1>CubeWorld</h1></div>
     <p>Un mundo de bloques enorme. Sobreviví la noche, juntá materiales, crafteá herramientas y volá con alas de plumas.</p>
     <div class="skin"><p class="lbl">Tu personaje: <span id="skinName"></span></p><div class="pjs" id="skinList"></div></div>
     <div class="modes" id="modes">
