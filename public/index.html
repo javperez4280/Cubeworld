@@ -68,6 +68,7 @@ button:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 #stats .extra{display:flex;gap:10px;justify-content:center;font-size:12px;text-shadow:0 1px 2px #000}
 #stats.low .hp div{animation:latido .6s infinite alternate}
 @keyframes latido{to{box-shadow:0 0 8px var(--blood)}}
+#sleep{inset:0;z-index:12;background:#05070c;opacity:0;transition:opacity .8s;display:grid;place-items:center;font-family:var(--display);font-size:22px;color:var(--muted)}
 #hurt{inset:0;background:radial-gradient(ellipse at center,transparent 45%,rgba(200,20,20,.55));opacity:0;transition:opacity .35s}
 #name{left:50%;transform:translateX(-50%);bottom:calc(var(--s) + 72px + env(safe-area-inset-bottom,0px));font-family:var(--display);font-size:16px;text-shadow:0 2px 0 rgba(0,0,0,.5);transition:opacity .4s;white-space:nowrap}
 #hint{left:50%;top:calc(12px + env(safe-area-inset-top,0px));transform:translateX(-50%);font-size:13px;background:var(--panel);padding:6px 10px;border-radius:6px;white-space:nowrap}
@@ -186,6 +187,7 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
 <canvas id="c"></canvas>
 
 <div class="hud" id="hurt"></div>
+<div class="hud" id="sleep"><span>Durmiendo…</span></div>
 <div class="hud" id="brand">CubeWorld<small id="brandSub">Mundo de bloques</small><small id="brandCode" hidden></small></div>
 <div class="hud" id="tools">
   <button id="bInv" type="button" hidden>Inventario</button>
@@ -256,6 +258,8 @@ body.touch #stats{bottom:calc(10px + var(--s) + 20px + env(safe-area-inset-botto
         <dt>E</dt><dd>Inventario y crafteo</dd>
         <dt>1–9 / rueda</dt><dd>Elegir casillero</dd>
         <dt>Q</dt><dd>Tirar un ítem</dd>
+        <dt>Cama</dt><dd>Click derecho de noche para dormir (sin monstruos cerca)</dd>
+        <dt>Arco</dt><dd>Mantené click derecho y soltá para tirar</dd>
         <dt>V</dt><dd>Cambiar la cámara (primera persona, desde atrás, de frente)</dd>
         <dt>Esc</dt><dd>Pausa</dd>
       </dl>

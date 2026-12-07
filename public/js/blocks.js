@@ -5,8 +5,11 @@ export const B = {
   AIR: 0, GRASS: 1, DIRT: 2, STONE: 3, LOG: 4, LEAVES: 5, SAND: 6, BRICK: 7, COBBLE: 8, PLANKS: 9,
   COAL_ORE: 10, IRON_ORE: 11, GOLD_ORE: 12, DIAMOND_ORE: 13, BEDROCK: 14, WATER: 15,
   TABLE: 16, FURNACE: 17, TORCH: 18, GLASS: 19, WOOL: 20,
+  SANDSTONE: 21, SNOW_GRASS: 22, SNOW: 23, ICE: 24, CACTUS: 25,
+  BIRCH_LOG: 26, BIRCH_PLANKS: 27, BIRCH_LEAVES: 28, PINE_LOG: 29, PINE_PLANKS: 30, PINE_LEAVES: 31,
+  GRAVEL: 32, COPPER_ORE: 33, RUBY_ORE: 34, LANTERN: 35, LAMP: 36, BED: 37, CHEST: 38, DOOR: 39, DOOR_OPEN: 40,
 };
-export const MAX_BLOCK = 20;
+export const MAX_BLOCK = 40;
 export const UNLOADED = 255;            // chunk que todavía no existe: se trata como sólido
 
 export const I = {
@@ -15,6 +18,7 @@ export const I = {
   CHICKEN: 116, CHICKEN_C: 117,
   PICK: [120, 121, 122, 123], AXE: [124, 125, 126, 127], SHOVEL: [128, 129, 130, 131], SWORD: [132, 133, 134, 135],
   CHEST: [140, 141, 142], WINGS: 150,
+  FLINT: 160, COPPER: 161, RUBY: 162, BOW: 163, ARROW: 164, RUBY_SWORD: 165, SPEAR: 166,
 };
 
 /* ---------------- bloques ---------------- */
@@ -23,6 +27,8 @@ function blk(id, o) {
   BLOCKS[id] = Object.assign({ id, opaque: true, solid: true, cutout: false, liquid: false, light: 0, hard: 1, tool: null, tier: 0, drop: id }, o);
 }
 // tex: [arriba, abajo, costados, costados en X (opcional)] — índices del atlas
+// light: alcance de la luz en bloques (también evita que aparezcan monstruos cerca)
+// shape: 'bed' | 'cactus' | 'lantern' para los bloques que no son un cubo entero; hgt: altura para chocar
 blk(B.GRASS, { name: 'Pasto', tex: [0, 2, 1], hard: .6, tool: 'pala', drop: B.DIRT });
 blk(B.DIRT, { name: 'Tierra', tex: [2, 2, 2], hard: .5, tool: 'pala' });
 blk(B.STONE, { name: 'Piedra', tex: [3, 3, 3], hard: 1.5, tool: 'pico', tier: 1, drop: B.COBBLE });
@@ -40,9 +46,29 @@ blk(B.BEDROCK, { name: 'Roca madre', tex: [15, 15, 15], hard: -1, drop: 0 });
 blk(B.WATER, { name: 'Agua', tex: [16, 16, 16], opaque: false, solid: false, liquid: true, hard: -1, drop: 0 });
 blk(B.TABLE, { name: 'Mesa de crafteo', tex: [17, 10, 18, 19], hard: 2.5, tool: 'hacha' });
 blk(B.FURNACE, { name: 'Horno', tex: [22, 22, 20, 21], hard: 3.5, tool: 'pico', tier: 1 });
-blk(B.TORCH, { name: 'Antorcha', tex: [23, 23, 23], opaque: false, solid: false, hard: 0, light: 1 });
+blk(B.TORCH, { name: 'Antorcha', tex: [23, 23, 23], opaque: false, solid: false, hard: 0, light: 9 });
 blk(B.GLASS, { name: 'Vidrio', tex: [24, 24, 24], opaque: false, cutout: true, hard: .3, drop: 0 });
 blk(B.WOOL, { name: 'Lana', tex: [25, 25, 25], hard: .8 });
+blk(B.SANDSTONE, { name: 'Arenisca', tex: [27, 27, 26], hard: 1.2, tool: 'pico', tier: 1 });
+blk(B.SNOW_GRASS, { name: 'Pasto nevado', tex: [28, 2, 29], hard: .6, tool: 'pala', drop: B.DIRT });
+blk(B.SNOW, { name: 'Nieve', tex: [28, 28, 28], hard: .4, tool: 'pala' });
+blk(B.ICE, { name: 'Hielo', tex: [30, 30, 30], hard: .5, tool: 'pico', drop: 0, slippery: true });
+blk(B.CACTUS, { name: 'Cactus', tex: [32, 32, 31], hard: .4, opaque: false, shape: 'cactus', hurts: true });
+blk(B.BIRCH_LOG, { name: 'Tronco de abedul', tex: [34, 34, 33], hard: 2, tool: 'hacha' });
+blk(B.BIRCH_PLANKS, { name: 'Tablas de abedul', tex: [35, 35, 35], hard: 2, tool: 'hacha' });
+blk(B.BIRCH_LEAVES, { name: 'Hojas de abedul', tex: [36, 36, 36], hard: .25, opaque: false, cutout: true, drop: 'hojas' });
+blk(B.PINE_LOG, { name: 'Tronco de pino', tex: [38, 38, 37], hard: 2, tool: 'hacha' });
+blk(B.PINE_PLANKS, { name: 'Tablas de pino', tex: [39, 39, 39], hard: 2, tool: 'hacha' });
+blk(B.PINE_LEAVES, { name: 'Hojas de pino', tex: [40, 40, 40], hard: .25, opaque: false, cutout: true, drop: 'hojas' });
+blk(B.GRAVEL, { name: 'Grava', tex: [41, 41, 41], hard: .6, tool: 'pala', drop: 'grava' });
+blk(B.COPPER_ORE, { name: 'Mineral de cobre', tex: [42, 42, 42], hard: 3, tool: 'pico', tier: 2 });
+blk(B.RUBY_ORE, { name: 'Mineral de rubí', tex: [43, 43, 43], hard: 3.5, tool: 'pico', tier: 3, drop: I.RUBY });
+blk(B.LANTERN, { name: 'Farol', tex: [44, 44, 44], opaque: false, solid: false, hard: .5, light: 13, shape: 'lantern' });
+blk(B.LAMP, { name: 'Lámpara de cristal', tex: [45, 45, 45], hard: .4, light: 15, glow: true });
+blk(B.BED, { name: 'Cama', tex: [46, 10, 47], opaque: false, hard: .3, shape: 'bed', hgt: .56 });
+blk(B.CHEST, { name: 'Cofre', tex: [48, 48, 49, 50], hard: 2.5, tool: 'hacha' });
+blk(B.DOOR, { name: 'Puerta', tex: [10, 10, 51], opaque: false, cutout: true, hard: 2, tool: 'hacha' });
+blk(B.DOOR_OPEN, { name: 'Puerta abierta', tex: [10, 10, 52], opaque: false, solid: false, cutout: true, hard: 2, tool: 'hacha', drop: B.DOOR });
 
 /* ---------------- ítems ---------------- */
 export const ITEMS = {};
@@ -79,16 +105,25 @@ for (let k = 0; k < 4; k++) {
 [['de cuero', 3, 80], ['de hierro', 6, 240], ['de diamante', 8, 500]].forEach(([n, a, d], k) =>
   it(I.CHEST[k], { name: 'Pechera ' + n, stack: 1, dur: d, armor: a, slot: 'pecho' }));
 it(I.WINGS, { name: 'Alas de plumas', stack: 1, dur: 240, wings: true, slot: 'espalda' });
+it(I.FLINT, { name: 'Pedernal' });
+it(I.COPPER, { name: 'Lingote de cobre' });
+it(I.RUBY, { name: 'Rubí' });
+it(I.BOW, { name: 'Arco', stack: 1, dur: 300, bow: true });
+it(I.ARROW, { name: 'Flecha' });
+it(I.RUBY_SWORD, { name: 'Espada de rubí', stack: 1, dur: 900, tool: { type: 'espada', tier: 4, speed: 1.5, dmg: 9 } });
+it(I.SPEAR, { name: 'Lanza de cobre', stack: 1, dur: 220, tool: { type: 'lanza', tier: 2, speed: 1, dmg: 5.5 }, reach: 2 });
 
 export const isBlock = id => id > 0 && id <= MAX_BLOCK;
 export const itemName = id => isBlock(id) ? BLOCKS[id].name : (ITEMS[id] ? ITEMS[id].name : '?');
 export const maxStack = id => isBlock(id) ? 64 : (ITEMS[id] ? ITEMS[id].stack : 64);
 export const maxDur = id => (ITEMS[id] && ITEMS[id].dur) || 0;
-export const fuelOf = id => ({ [B.LOG]: 15, [B.PLANKS]: 15, [B.TABLE]: 15 })[id] || (ITEMS[id] && ITEMS[id].fuel) || 0;
+export const fuelOf = id => ({ [B.LOG]: 15, [B.PLANKS]: 15, [B.TABLE]: 15, [B.BIRCH_LOG]: 15, [B.BIRCH_PLANKS]: 15, [B.PINE_LOG]: 15, [B.PINE_PLANKS]: 15, [B.CHEST]: 15, [B.DOOR]: 10 })[id] || (ITEMS[id] && ITEMS[id].fuel) || 0;
+export const isLog = id => id === B.LOG || id === B.BIRCH_LOG || id === B.PINE_LOG;
+export const isLeaves = id => id === B.LEAVES || id === B.BIRCH_LEAVES || id === B.PINE_LEAVES;
 
 /* lo que sale del horno */
 export const SMELT = {
-  [B.IRON_ORE]: I.IRON, [B.GOLD_ORE]: I.GOLD, [B.SAND]: B.GLASS, [B.COBBLE]: B.STONE, [B.LOG]: I.COAL,
+  [B.IRON_ORE]: I.IRON, [B.GOLD_ORE]: I.GOLD, [B.COPPER_ORE]: I.COPPER, [B.BIRCH_LOG]: I.COAL, [B.PINE_LOG]: I.COAL, [B.SNOW]: B.ICE, [B.SAND]: B.GLASS, [B.COBBLE]: B.STONE, [B.LOG]: I.COAL,
   [I.PORK]: I.PORK_C, [I.BEEF]: I.BEEF_C, [I.MUTTON]: I.MUTTON_C, [I.CHICKEN]: I.CHICKEN_C,
 };
 export const SMELT_TIME = 5;
@@ -98,6 +133,8 @@ export const RECIPES = [];
 const r = (pat, key, out, n = 1) => RECIPES.push({ pat, key, out, n });
 const sl = (ins, out, n = 1) => RECIPES.push({ shapeless: ins, out, n });
 sl([B.LOG], B.PLANKS, 4);
+sl([B.BIRCH_LOG], B.BIRCH_PLANKS, 4);
+sl([B.PINE_LOG], B.PINE_PLANKS, 4);
 r(['P', 'P'], { P: B.PLANKS }, I.STICK, 4);
 r(['PP', 'PP'], { P: B.PLANKS }, B.TABLE);
 r(['CCC', 'C C', 'CCC'], { C: B.COBBLE }, B.FURNACE);
@@ -112,8 +149,19 @@ r(['HH', 'HH'], { H: I.STRING }, B.WOOL);
 });
 [I.LEATHER, I.IRON, I.DIAMOND].forEach((M, k) => r(['M M', 'MMM', 'MMM'], { M }, I.CHEST[k]));
 r(['FSF', 'FSF', 'F F'], { F: I.FEATHER, S: I.STICK }, I.WINGS);
+r(['AA', 'AA'], { A: B.SAND }, B.SANDSTONE);
+r(['LLL', 'PPP'], { L: B.WOOL, P: B.PLANKS }, B.BED);
+r(['PPP', 'P P', 'PPP'], { P: B.PLANKS }, B.CHEST);
+r(['PP', 'PP', 'PP'], { P: B.PLANKS }, B.DOOR, 3);
+r(['CCC', 'CTC', 'CCC'], { C: I.COPPER, T: B.TORCH }, B.LANTERN);
+r(['VVV', 'VRV', 'VVV'], { V: B.GLASS, R: I.RUBY }, B.LAMP, 4);
+r([' SH', 'S H', ' SH'], { S: I.STICK, H: I.STRING }, I.BOW);
+r(['F', 'S', 'P'], { F: I.FLINT, S: I.STICK, P: I.FEATHER }, I.ARROW, 4);
+r(['R', 'R', 'S'], { R: I.RUBY, S: I.STICK }, I.RUBY_SWORD);
+r(['  C', ' S ', 'S  '], { C: I.COPPER, S: I.STICK }, I.SPEAR);
 r(['OOO', 'OAO', 'OOO'], { O: I.GOLD, A: I.APPLE }, I.GAPPLE);
 
+const PLANK_ALIAS = { [B.BIRCH_PLANKS]: B.PLANKS, [B.PINE_PLANKS]: B.PLANKS };   // cualquier tabla sirve
 /* grid: ids (0 = vacío) de n×n. Devuelve {out, n} o null */
 export function matchRecipe(grid, n) {
   let x0 = n, y0 = n, x1 = -1, y1 = -1;
@@ -122,7 +170,7 @@ export function matchRecipe(grid, n) {
   }
   if (x1 < 0) return null;
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
-  const at = (x, y) => grid[(y0 + y) * n + x0 + x];
+  const at = (x, y) => PLANK_ALIAS[grid[(y0 + y) * n + x0 + x]] || grid[(y0 + y) * n + x0 + x];
   const items = grid.filter(Boolean).sort((a, b) => a - b);
   for (const R of RECIPES) {
     if (R.shapeless) {
@@ -197,6 +245,35 @@ tile(23, t => { for (let y = 6; y < 16; y++) { t.px(7, y, [120, 84, 48], .1); t.
 tile(24, t => { for (let i = 0; i < 16; i++) { t.px(i, 0, [210, 236, 240]); t.px(i, 15, [170, 200, 210]); t.px(0, i, [210, 236, 240]); t.px(15, i, [170, 200, 210]); } t.px(4, 3, [240, 250, 255]); t.px(5, 4, [240, 250, 255]); t.px(6, 5, [240, 250, 255]); });
 tile(25, t => { t.fill([236, 236, 230], .08); for (let i = 0; i < 30; i++) t.px(R() * 16 | 0, R() * 16 | 0, [214, 214, 206], .05); });
 
+const sand = t => t.fill([226, 208, 146], .14);
+tile(26, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, y < 3 ? [220, 200, 140] : (y % 5 === 4 ? [196, 172, 110] : [214, 192, 132]), .08); });
+tile(27, t => { t.fill([220, 200, 140], .08); for (let i = 0; i < 16; i++) { t.px(i, 0, [196, 172, 110]); t.px(0, i, [196, 172, 110]); } });
+tile(28, t => { t.fill([242, 246, 252], .05); for (let i = 0; i < 14; i++) t.px(R() * 16 | 0, R() * 16 | 0, [214, 226, 240], .05); });
+tile(29, t => { t.fill([134, 92, 60], .3); for (let x = 0; x < 16; x++) { const d = 3 + (R() * 3 | 0); for (let y = 0; y < d; y++) t.px(x, y, [242, 246, 252], .05); } });
+tile(30, t => { t.fill([150, 196, 240], .08); for (let i = 0; i < 6; i++) { const x = R() * 12 | 0, y = R() * 14 | 0; for (let k = 0; k < 4; k++) t.px(x + k, y + (k >> 1), [214, 236, 255], .05); } });
+tile(31, t => { t.fill([72, 140, 60], .15); for (let y = 0; y < 16; y++) { t.px(0, y, [40, 90, 34]); t.px(15, y, [40, 90, 34]); if (y % 4 === 1) { t.px(3, y, [230, 230, 200]); t.px(11, y + 2, [230, 230, 200]); } } });
+tile(32, t => { t.fill([86, 150, 70], .12); for (let i = 0; i < 16; i++) { t.px(i, 0, [40, 90, 34]); t.px(i, 15, [40, 90, 34]); } t.px(7, 7, [230, 230, 200]); });
+tile(33, t => { t.fill([226, 224, 214], .06); for (let i = 0; i < 9; i++) { const x = R() * 13 | 0, y = R() * 16 | 0; t.px(x, y, [40, 38, 36]); t.px(x + 1, y, [40, 38, 36]); t.px(x + 2, y, [70, 66, 60]); } });
+tile(34, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const r = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) | 0; t.px(x, y, r >= 7 ? [226, 224, 214] : (r % 2 ? [214, 196, 150] : [196, 178, 130]), .08); } });
+tile(35, t => { for (let y = 0; y < 16; y++) { const k = y % 4 === 3 ? .8 : 1; for (let x = 0; x < 16; x++) t.px(x, y, [214 * k, 196 * k, 146 * k], .08); } });
+tile(36, t => { t.fill([128, 168, 72], .35); for (let i = 0; i < 22; i++) t.clear(R() * 16 | 0, R() * 16 | 0); });
+tile(37, t => { for (let x = 0; x < 16; x++) { const k = x % 3 === 0 ? .7 : 1; for (let y = 0; y < 16; y++) t.px(x, y, [74 * k, 52 * k, 34 * k], .12); } });
+tile(38, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const r = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) | 0; t.px(x, y, r >= 7 ? [74, 52, 34] : (r % 2 ? [150, 110, 70] : [122, 88, 56]), .1); } });
+tile(39, t => { for (let y = 0; y < 16; y++) { const k = y % 4 === 3 ? .72 : 1; for (let x = 0; x < 16; x++) t.px(x, y, [116 * k, 84 * k, 54 * k], .1); } });
+tile(40, t => { t.fill([44, 94, 62], .3); for (let i = 0; i < 18; i++) t.clear(R() * 16 | 0, R() * 16 | 0); });
+tile(41, t => { t.fill([134, 128, 124], .1); for (let n = 0; n < 22; n++) { const x = R() * 15 | 0, y = R() * 15 | 0, c = [[104, 100, 98], [168, 160, 154], [90, 84, 82]][n % 3]; t.px(x, y, c, .1); t.px(x + 1, y, c, .1); t.px(x, y + 1, c, .1); } });
+tile(42, ore([226, 132, 74], [176, 92, 46]));
+tile(43, ore([226, 40, 70], [150, 16, 40]));
+tile(44, t => { for (let y = 2; y < 15; y++) for (let x = 4; x < 12; x++) { const edge = x === 4 || x === 11 || y === 2 || y === 14; t.px(x, y, edge ? [176, 100, 52] : (y > 4 && y < 13 ? [255, 214, 120] : [196, 120, 64]), .1); } for (let x = 6; x < 10; x++) t.px(x, 1, [140, 80, 40]); });
+tile(45, t => { t.fill([255, 236, 176], .06); for (let i = 0; i < 16; i++) { t.px(i, 0, [226, 200, 150]); t.px(i, 15, [226, 200, 150]); t.px(0, i, [226, 200, 150]); t.px(15, i, [226, 200, 150]); } for (let i = 4; i < 12; i++) { t.px(i, 7, [255, 255, 230]); t.px(7, i, [255, 255, 230]); } t.px(7, 7, [230, 40, 70]); t.px(8, 8, [230, 40, 70]); });
+tile(46, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, y < 5 ? [240, 240, 236] : [196, 44, 52], .08); for (let x = 0; x < 16; x++) t.px(x, 5, [150, 30, 40]); });
+tile(47, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, y < 9 ? [196, 44, 52] : [150, 108, 64], .08); for (let x = 0; x < 16; x++) t.px(x, 9, [120, 84, 48]); });
+tile(48, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, (x === 0 || y === 0 || x === 15 || y === 15) ? [104, 70, 36] : [168, 120, 62], .1); });
+tile(49, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, (x === 0 || x === 15 || y === 15 || y === 5) ? [104, 70, 36] : [168, 120, 62], .1); });
+tile(50, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) t.px(x, y, (x === 0 || x === 15 || y === 15 || y === 5) ? [104, 70, 36] : [168, 120, 62], .1); for (let y = 4; y < 8; y++) for (let x = 7; x < 9; x++) t.px(x, y, [210, 210, 216]); });
+tile(51, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) { const frame = x < 2 || x > 13 || y === 0 || y === 15 || y === 8; t.px(x, y, frame ? [120, 84, 48] : [170, 126, 76], .1); } for (let y = 2; y < 7; y++) for (let x = 4; x < 12; x++) t.clear(x, y); t.px(12, 10, [210, 200, 120]); });
+tile(52, t => { for (let y = 0; y < 16; y++) for (let x = 0; x < 3; x++) t.px(x, y, x === 2 ? [120, 84, 48] : [170, 126, 76], .1); });
+
 /* ---------------- íconos (16×16) ---------------- */
 const iconCache = {};
 function iconCanvas() { const c = document.createElement('canvas'); c.width = c.height = 16; return c; }
@@ -221,7 +298,14 @@ function paintItem(id, g) {
     const c = ['#8a5a30', '#d6d6dc', '#5fe8de'][k], d = ['#5a3818', '#8f8f98', '#1f9e9a'][k];
     p.rect(2, 3, 4, 3, c); p.rect(10, 3, 4, 3, c); p.rect(3, 5, 10, 9, c); p.line(3, 13, 12, 13, d); p.line(8, 6, 8, 12, d); p.rect(6, 3, 4, 2, 'rgba(0,0,0,0)'); return;
   }
+  if (id === I.RUBY_SWORD) { p.line(3, 12, 12, 3, '#ff4a6e'); p.line(4, 12, 13, 3, '#a8163a'); p.line(2, 10, 6, 14, HANDLE_D); p.line(2, 14, 4, 12, HANDLE); p.set(13, 2, '#ff9ab0'); return; }
   switch (id) {
+    case I.FLINT: p.rect(5, 4, 6, 8, '#3a3a40'); p.rect(4, 6, 8, 5, '#3a3a40'); p.set(6, 5, '#6a6a74'); p.line(5, 11, 10, 11, '#24242a'); return;
+    case I.COPPER: p.rect(3, 8, 10, 4, '#e0884a'); p.rect(5, 6, 6, 2, '#e0884a'); p.line(3, 11, 12, 11, '#a0542a'); p.line(5, 6, 10, 6, '#ffc08a'); return;
+    case I.RUBY: p.rect(5, 4, 6, 2, '#ff9ab0'); p.rect(3, 6, 10, 2, '#ff4a6e'); p.rect(5, 8, 6, 2, '#d81e4a'); p.rect(7, 10, 2, 2, '#a8163a'); return;
+    case I.BOW: for (let i = 0; i < 12; i++) { const a = -1.2 + i * .22; p.set(Math.round(7 + Math.cos(a) * 6) - 3, Math.round(8 + Math.sin(a) * 6), i % 2 ? HANDLE : HANDLE_D); } p.line(4, 2, 4, 14, '#eeeeee'); return;
+    case I.ARROW: p.line(3, 13, 11, 5, HANDLE); p.rect(11, 3, 2, 3, '#4a4a52'); p.set(13, 3, '#4a4a52'); p.line(2, 12, 4, 14, '#f4f4f4'); p.line(3, 11, 5, 13, '#dcdcdc'); return;
+    case I.SPEAR: p.line(2, 14, 11, 5, HANDLE); p.line(3, 14, 12, 5, HANDLE_D); p.rect(11, 2, 3, 3, '#e0884a'); p.set(14, 1, '#ffc08a'); p.set(12, 4, '#a0542a'); return;
     case I.STICK: p.line(4, 13, 11, 2, HANDLE); p.line(5, 13, 12, 2, HANDLE_D); return;
     case I.COAL: p.rect(4, 5, 8, 7, '#2a2a2c'); p.rect(5, 4, 5, 9, '#2a2a2c'); p.set(6, 6, '#58585c'); p.set(9, 9, '#48484c'); return;
     case I.IRON: case I.GOLD: {
@@ -253,7 +337,7 @@ function paintItem(id, g) {
   }
   p.rect(4, 4, 8, 8, '#f0f');
 }
-const SIDE_ICON = { [B.GRASS]: 1, [B.LOG]: 4, [B.TABLE]: 19, [B.FURNACE]: 21 };
+const SIDE_ICON = { [B.GRASS]: 1, [B.LOG]: 4, [B.TABLE]: 19, [B.FURNACE]: 21, [B.SNOW_GRASS]: 29, [B.BIRCH_LOG]: 33, [B.PINE_LOG]: 37, [B.CHEST]: 50, [B.BED]: 46, [B.CACTUS]: 31 };
 export function iconURL(id) {
   if (iconCache[id]) return iconCache[id];
   const c = iconCanvas(), g = c.getContext('2d');
@@ -276,4 +360,7 @@ export function iconTexture(id) {                 // para los ítems tirados en 
 export const CREATIVE_LIST = [
   B.GRASS, B.DIRT, B.STONE, B.COBBLE, B.LOG, B.PLANKS, B.LEAVES, B.SAND, B.GLASS, B.BRICK, B.WOOL,
   B.COAL_ORE, B.IRON_ORE, B.GOLD_ORE, B.DIAMOND_ORE, B.TABLE, B.FURNACE, B.TORCH, B.WATER, B.BEDROCK,
+  B.BIRCH_LOG, B.BIRCH_PLANKS, B.BIRCH_LEAVES, B.PINE_LOG, B.PINE_PLANKS, B.PINE_LEAVES,
+  B.SANDSTONE, B.SNOW_GRASS, B.SNOW, B.ICE, B.CACTUS, B.GRAVEL, B.COPPER_ORE, B.RUBY_ORE,
+  B.LANTERN, B.LAMP, B.BED, B.CHEST, B.DOOR,
 ];

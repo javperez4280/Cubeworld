@@ -8,7 +8,7 @@
               es único en los dos juegos y se entra con la misma contraseña.
    - DB (D1): mundos guardados del modo un jugador. */
 
-const WH = 96, LIM = 1_000_000, MAX_BLOQUE = 20;    // alto del mundo (igual que en el juego) y límites de lo que se acepta
+const WH = 96, LIM = 1_000_000, MAX_BLOQUE = 63;    // alto del mundo (igual que en el juego) y límites de lo que se acepta
 const MAX_PARTIDA = 12;                             // jugadores por partida
 const LETRAS = 'ABCDEFGHJKLMNPQRSTUVWXYZ';          // sin I ni O
 const DIA = 24 * 60 * 60 * 1000;

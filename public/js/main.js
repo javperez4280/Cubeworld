@@ -1,8 +1,8 @@
 /* CubeWorld: arma la escena, maneja al jugador y une todo (mundo, mobs, inventario, en línea). */
-import { B, I, BLOCKS, ITEMS, isBlock, itemName, maxStack, UNLOADED } from './blocks.js';
+import { B, I, BLOCKS, ITEMS, isBlock, itemName, maxStack, UNLOADED, maxDur } from './blocks.js';
 import { World, makeMaterials, WH, SEA } from './world.js';
 import { Mobs } from './mobs.js';
-import { Inventory, Furnaces, newStack } from './inventory.js';
+import { Inventory, Furnaces, Chests, newStack } from './inventory.js';
 import { moveEnt, collides, inWater } from './physics.js';
 import * as UI from './ui.js';
 import * as NET from './net.js';
@@ -75,7 +75,7 @@ function toggleView() {
 
 /* ---------- estado ---------- */
 const S = {
-  mode: null, world: null, mobs: null, inv: new Inventory(), furn: new Furnaces(),
+  mode: null, world: null, mobs: null, inv: new Inventory(), furn: new Furnaces(), chests: new Chests(), bow: null, sleeping: 0,
   seed: 0, time: .28, spawn: null, playing: false, paused: false, loading: false, loadT: 0,
   saveT: 0, hudT: 0, dayF: 1,
 };
@@ -99,7 +99,7 @@ let locked = false, lockFailed = false, releasing = false, lastJump = 0;
 const survival = () => S.mode === 'survival';
 const creativeLike = () => S.mode === 'creative' || S.mode === 'online';
 const inGame = () => S.playing && !S.loading && S.world && S.mode !== 'menu';
-const modal = () => UI.isOpen() || !$('pause').hidden || !$('dead').hidden || !$('chatBox').hidden || !$('worlds').hidden;
+const modal = () => S.sleeping > 0 || UI.isOpen() || !$('pause').hidden || !$('dead').hidden || !$('chatBox').hidden || !$('worlds').hidden;
 
 function tryLock() {
   if (isTouch || lockFailed || !canvas.requestPointerLock || modal()) return;
@@ -282,7 +282,7 @@ function die(why) {
   S.inv.empty(); UI.renderHotbar();
   releaseInput();
   $('deadWhy').textContent = {
-    Zombi: 'Te atrapó un zombi.', 'Araña': 'Te picó una araña.', caida: 'Te caíste de muy alto.', hambre: 'Te moriste de hambre.',
+    Zombi: 'Te atrapó un zombi.', 'Araña': 'Te picó una araña.', caida: 'Te caíste de muy alto.', cactus: 'Te pinchaste con un cactus.', hambre: 'Te moriste de hambre.',
     ahogo: 'Te quedaste sin aire bajo el agua.', vacio: 'Te caíste del mundo.', choque: 'Chocaste planeando.',
   }[why] || 'Perdiste toda la vida.';
   $('dead').hidden = false; syncHud();
@@ -316,6 +316,8 @@ function raycast(maxD) {
   return null;
 }
 const reach = () => creativeLike() ? 7 : 5;
+const atkReach = () => reach() + ((S.inv.held && ITEMS[S.inv.held.id] && ITEMS[S.inv.held.id].reach) || 0);   // la lanza llega más lejos
+const isDoor = b => b === B.DOOR || b === B.DOOR_OPEN;
 
 /* ---------- romper ---------- */
 let brk = { key: '', prog: 0, repeat: 0 };
@@ -334,14 +336,19 @@ function breakBlock(h) {
   const W = S.world, def = BLOCKS[h.b];
   const wet = [[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].some(([a, b, c]) => W.get(h.x + a, h.y + b, h.z + c) === B.WATER);
   W.set(h.x, h.y, h.z, wet ? B.WATER : 0);
-  if (h.b === B.FURNACE) for (const s of S.furn.remove(h.x + ',' + h.y + ',' + h.z)) S.mobs && S.mobs.drop(s.id, s.n, s.d, h.x + .5, h.y + .5, h.z + .5);
+  const key = h.x + ',' + h.y + ',' + h.z;
+  const spill = list => { for (const s of list) S.mobs && S.mobs.drop(s.id, s.n, s.d, h.x + .5, h.y + .5, h.z + .5); };
+  if (h.b === B.FURNACE) spill(S.furn.remove(key));
+  if (h.b === B.CHEST) spill(S.chests.remove(key));
+  if (isDoor(h.b)) for (const dy of [1, -1]) if (isDoor(W.get(h.x, h.y + dy, h.z))) W.set(h.x, h.y + dy, h.z, 0);   // la otra mitad
   const above = W.get(h.x, h.y + 1, h.z);
   if (above === B.TORCH) { W.set(h.x, h.y + 1, h.z, 0); if (survival()) S.mobs.drop(B.TORCH, 1, undefined, h.x + .5, h.y + 1.3, h.z + .5); }
   if (!survival()) return;
   const info = breakInfo(h.b);
   if (info.harvest) {
     let drop = def.drop;
-    if (drop === 'hojas') { const r = Math.random(); drop = r < .05 ? I.APPLE : r < .15 ? I.STICK : 0; }
+    if (drop === 'hojas') { const r = Math.random(); drop = r < .05 && h.b === B.LEAVES ? I.APPLE : r < .15 ? I.STICK : 0; }
+    if (drop === 'grava') drop = Math.random() < .3 ? I.FLINT : B.GRAVEL;
     if (drop) S.mobs.drop(drop, 1, undefined, h.x + .5, h.y + .4, h.z + .5);
   } else if (def.tier) toast('Necesitás un pico ' + ['', 'de madera', 'de piedra', 'de hierro'][def.tier] + ' o mejor');
   const s = S.inv.held, tool = s && ITEMS[s.id] && ITEMS[s.id].tool;
@@ -365,8 +372,16 @@ function useAction() {
   const h = raycast(reach());
   if (h && h.b === B.TABLE) { openInventory('table'); return; }
   if (h && h.b === B.FURNACE) { openInventory('furnace', h.x + ',' + h.y + ',' + h.z); return; }
+  if (h && h.b === B.CHEST) { openInventory('chest', h.x + ',' + h.y + ',' + h.z); return; }
+  if (h && h.b === B.BED) { trySleep(h); return; }
+  if (h && isDoor(h.b)) { toggleDoor(h); return; }
   const s = S.inv.held; if (!s) return;
   const it = ITEMS[s.id];
+  if (it && it.bow) {                                 // arco: se carga mientras mantenés apretado
+    if (S.bow) return;
+    if (survival() && !S.inv.count(I.ARROW)) { toast('No tenés flechas'); return; }
+    S.bow = { t: 0 }; return;
+  }
   if (it && it.food) {
     if (!survival()) return;
     if (P.food >= 20 && !it.heal) { toast('No tenés hambre'); return; }
@@ -384,14 +399,63 @@ function useAction() {
   const W = S.world, { px: x, py: y, pz: z } = h;
   const cur = W.get(x, y, z);
   if (cur !== 0 && cur !== B.WATER) return;
-  if (s.id === B.TORCH && (cur === B.WATER || !BLOCKS[h.b].solid)) return;
+  if ((s.id === B.TORCH || s.id === B.LANTERN) && (cur === B.WATER || !BLOCKS[h.b].solid)) return;
+  if (s.id === B.DOOR && W.get(x, y + 1, z) !== 0) { toast('La puerta necesita dos bloques de alto'); return; }
   if (s.id === B.WATER && !creativeLike()) return;
   if (BLOCKS[s.id].solid) {
-    if (x < P.x + P.hw && x + 1 > P.x - P.hw && z < P.z + P.hw && z + 1 > P.z - P.hw && y < P.y + P.h && y + 1 > P.y) return;
-    if (S.mobs) for (const m of S.mobs.list) if (x < m.x + m.hw && x + 1 > m.x - m.hw && z < m.z + m.hw && z + 1 > m.z - m.hw && y < m.y + m.h && y + 1 > m.y) return;
+    const top = s.id === B.DOOR ? 2 : 1;
+    if (x < P.x + P.hw && x + 1 > P.x - P.hw && z < P.z + P.hw && z + 1 > P.z - P.hw && y < P.y + P.h && y + top > P.y) return;
+    if (S.mobs) for (const m of S.mobs.list) if (x < m.x + m.hw && x + 1 > m.x - m.hw && z < m.z + m.hw && z + 1 > m.z - m.hw && y < m.y + m.h && y + top > m.y) return;
   }
   W.set(x, y, z, s.id);
+  if (s.id === B.DOOR) W.set(x, y + 1, z, B.DOOR);
+  if (s.id === B.BED && survival()) toast('Tocá la cama de noche para dormir');
   if (survival()) { S.inv.consumeHeld(); UI.renderHotbar(); }
+}
+
+/* ---------- puerta ---------- */
+function toggleDoor(h) {
+  const W = S.world, open = h.b === B.DOOR, nb = open ? B.DOOR_OPEN : B.DOOR;
+  let y0 = h.y; if (isDoor(W.get(h.x, h.y - 1, h.z))) y0 = h.y - 1;
+  if (!open) {                                       // no cerrar encima de alguien
+    const x = h.x, z = h.z;
+    if (x < P.x + P.hw && x + 1 > P.x - P.hw && z < P.z + P.hw && z + 1 > P.z - P.hw && y0 < P.y + P.h && y0 + 2 > P.y) return;
+  }
+  for (let y = y0; y <= y0 + 1; y++) if (isDoor(W.get(h.x, y, h.z))) W.set(h.x, y, h.z, nb);
+}
+
+/* ---------- dormir: solo de noche y sin monstruos cerca ---------- */
+function trySleep(h) {
+  if (S.mode === 'online') { toast('En línea no se puede dormir'); return; }
+  S.spawn = { x: h.x + .5, y: h.y + .6, z: h.z + .5 };
+  if (S.dayF > .4) { toast('Solo podés dormir de noche. Guardé tu cama para reaparecer acá.'); return; }
+  const near = S.mobs && S.mobs.list.some(m => !m.dead && !m.T.passive && Math.hypot(m.x - P.x, m.z - P.z) < 10 && Math.abs(m.y - P.y) < 6);
+  if (near) { toast('No podés dormir: hay monstruos cerca'); return; }
+  releaseInput();
+  S.sleeping = 2.2; $('sleep').style.opacity = 1; syncHud();
+}
+function wakeUp() {
+  S.sleeping = 0; $('sleep').style.opacity = 0;
+  S.time = Math.floor(S.time) + 1.01;               // a la mañana siguiente
+  if (S.mobs) for (const m of S.mobs.list) if (!m.T.passive && m.y >= S.world.topY(Math.floor(m.x), Math.floor(m.z))) { scene.remove(m.g); m.remove = true; }
+  S.mobs && (S.mobs.list = S.mobs.list.filter(m => !m.remove));
+  P.food = Math.max(0, P.food - 1);
+  toast('Buen día · Día ' + (Math.floor(S.time) + 1)); saveLocal(); syncHud(); tryLock();
+}
+
+/* ---------- arco: soltás y sale la flecha ---------- */
+function bowTick(dt) {
+  if (!S.bow) { $('cross').style.transform = ''; return; }
+  const held = S.inv.held;
+  if (!held || !ITEMS[held.id] || !ITEMS[held.id].bow || !P.alive || modal()) { S.bow = null; return; }
+  if (mouseR) { S.bow.t += dt; $('cross').style.transform = `scale(${1 + Math.min(1, S.bow.t) * .8})`; return; }
+  const power = Math.min(1, S.bow.t); S.bow = null; $('cross').style.transform = '';
+  if (power < .15 || !S.mobs) return;
+  if (survival() && !S.inv.take(I.ARROW, 1)) { toast('No tenés flechas'); return; }
+  const d = lookDir(), sp = 10 + power * 24, e = eye();
+  S.mobs.shoot(e.x + d.x * .5, e.y + d.y * .5 - .1, e.z + d.z * .5, d.x * sp, d.y * sp, d.z * sp, Math.round((2 + power * 7) * 2) / 2);
+  if (survival() && S.inv.wearHeld(1)) toast('Se rompió tu arco');
+  UI.renderHotbar();
 }
 function dropHeld(all) {
   const s = S.inv.held; if (!s || !S.mobs) return;
@@ -403,14 +467,15 @@ function dropHeld(all) {
 function interact(dt) {
   const showSel = inGame() && !modal() && P.alive;
   const h = showSel ? raycast(reach()) : null;
-  const mob = showSel && S.mobs ? S.mobs.rayHit(eye(), lookDir(), reach()) : null;
+  const mob = showSel && S.mobs ? S.mobs.rayHit(eye(), lookDir(), atkReach()) : null;
   const target = mob && (!h || mob.t < h.t) ? mob : null;
   selBox.visible = !!h && !target;
   if (h) selBox.position.set(h.x + .5, h.y + .5, h.z + .5);
   P.atkCd -= dt; P.eatCd -= dt;
   const want = (mouseL || touchBreak) && showSel;
   // mantener apretado "usar": poner bloques seguidos
-  if (mouseR && showSel) { rTimer -= dt; if (rTimer <= 0) { rTimer = .22; useAction(); } }
+  bowTick(dt);
+  if (mouseR && showSel && !S.bow) { rTimer -= dt; if (rTimer <= 0) { rTimer = .22; useAction(); } }
   if (want && target) { if (P.atkCd <= 0) attack(target.mob); brk.prog = 0; }
   else if (want && h) {
     if (creativeLike()) {
@@ -468,7 +533,8 @@ function stepPlayer(dt) {
     if (P.ground || wet) { P.glide = false; P.peakY = null; }
   } else {
     const sp = wet ? 2.6 : sprint ? 5.7 : 4.3;
-    const acc = P.kb > 0 ? 2 : (P.ground || wet ? 14 : 5);
+    const under = W.get(Math.floor(P.x), Math.floor(P.y - .05), Math.floor(P.z));
+    const acc = P.kb > 0 ? 2 : (P.ground && BLOCKS[under] && BLOCKS[under].slippery ? 1.4 : (P.ground || wet ? 14 : 5));
     P.vx += (ix * sp - P.vx) * Math.min(1, dt * acc); P.vz += (iz * sp - P.vz) * Math.min(1, dt * acc);
     if (wet) {
       P.vy = jump ? Math.min(P.vy + 22 * dt, 3.4) : Math.max(P.vy - 10 * dt, -3);
@@ -479,6 +545,13 @@ function stepPlayer(dt) {
       P.vy = Math.max(P.vy - 25 * dt, -45);
     }
     moveEnt(W, P, dt);
+  }
+  // el cactus pincha
+  if (survival() && P.invul <= 0) {
+    outer: for (let bx = Math.floor(P.x - P.hw - .08); bx <= Math.floor(P.x + P.hw + .08); bx++)
+      for (let by = Math.floor(P.y); by <= Math.floor(P.y + P.h); by++)
+        for (let bz = Math.floor(P.z - P.hw - .08); bz <= Math.floor(P.z + P.hw + .08); bz++)
+          if (W.get(bx, by, bz) === B.CACTUS) { damagePlayer(1, bx + .5, bz + .5, 'cactus'); break outer; }
   }
   // caída
   if (survival()) {
@@ -592,8 +665,8 @@ function startGame(mode, opts = {}) {
   W.onChange = (x, y, z, b) => { if (S.mode === 'online') NET.sendBlock(x, y, z, b); };
   S.world = W; updateFog();
   S.mobs = mode === 'online' ? null : new Mobs(scene, W);
-  S.inv.empty(); S.inv.sel = 0; S.furn.load([]);
-  if (data) { S.inv.load(data.inv); S.furn.load(data.furn); }
+  S.inv.empty(); S.inv.sel = 0; S.furn.load([]); S.chests.load([]); S.bow = null; S.sleeping = 0;
+  if (data) { S.inv.load(data.inv); S.furn.load(data.furn); S.chests.load(data.chests); }
   if (mode !== 'survival' && !S.inv.slots.some(Boolean)) [B.GRASS, B.DIRT, B.STONE, B.PLANKS, B.LOG, B.GLASS, B.BRICK, B.TORCH, B.LEAVES].forEach((b, i) => { S.inv.slots[i] = newStack(b, 64); });
   S.time = data ? data.time : (mode === 'online' ? .22 : .26);
   S.spawn = data && data.spawn ? data.spawn : findSpawn(W);
@@ -622,7 +695,7 @@ function stateData() {
   return {
     v: 2, mode: S.mode, seed: S.seed, time: S.time, spawn: S.spawn,
     player: { x: P.x, y: P.y, z: P.z, yaw, pitch, hp: P.alive ? P.hp : 20, food: P.food, sat: P.sat, fly: P.fly },
-    inv: S.inv.toJSON(), furn: S.furn.toJSON(), changes: S.world.exportChanges(),
+    inv: S.inv.toJSON(), furn: S.furn.toJSON(), chests: S.chests.toJSON(), changes: S.world.exportChanges(),
   };
 }
 function saveLocal() {
@@ -713,7 +786,7 @@ $('wName').addEventListener('keydown', e => { if (e.key === 'Enter') saveWorld()
 
 /* ---------- conexión con las otras partes ---------- */
 UI.initUI({
-  inv: S.inv, furnaces: S.furn,
+  inv: S.inv, furnaces: S.furn, chests: S.chests, isTouch,
   drop: st => { if (S.mobs) S.mobs.drop(st.id, st.n, st.d, P.x, P.y + 1.2, P.z, -Math.sin(yaw) * 3, 3, -Math.cos(yaw) * 3).age = -1; },
   select: i => select(i),
   closeInventory: () => closeInventory(),
@@ -791,7 +864,8 @@ function frame(now) {
       $('loadBar').firstElementChild.style.width = Math.min(100, have / need * 100) + '%';
       if (W.readyAround(P.x, P.z) && S.loadT > .3) finishLoading();
     } else {
-      const active = S.playing && !(S.paused && S.mode !== 'online');
+      if (S.sleeping > 0) { S.sleeping -= dt; if (S.sleeping <= 0) wakeUp(); }
+      const active = S.playing && !(S.paused && S.mode !== 'online') && !(S.sleeping > 0);
       if (active && P.alive) stepPlayer(dt);
       if (active) stepSurvival(dt);
       W.update(P.x, P.z, isTouch ? 1 : 2, isTouch ? 1 : 2);

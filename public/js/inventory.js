@@ -24,6 +24,11 @@ export class Inventory {
     return n;
   }
   addStack(s) { return s ? this.add(s.id, s.n, s.d) : 0; }
+  count(id) { return this.slots.reduce((t, s) => t + (s && s.id === id ? s.n : 0), 0); }
+  take(id, n = 1) {
+    for (let i = 35; i >= 0 && n > 0; i--) { const s = this.slots[i]; if (s && s.id === id) { const k = Math.min(n, s.n); s.n -= k; n -= k; if (s.n <= 0) this.slots[i] = null; } }
+    return n <= 0;
+  }
   consumeHeld(n = 1) { const s = this.held; if (!s) return; s.n -= n; if (s.n <= 0) this.slots[this.sel] = null; }
   /* gasta durabilidad; devuelve true si se rompió */
   wear(slotObj, setter, amount = 1) {
@@ -73,6 +78,15 @@ export class Furnaces {
     }
   }
   toJSON() { return [...this.map].filter(([, f]) => f.inp || f.fuel || f.out); }
+  load(a) { this.map = new Map(Array.isArray(a) ? a : []); }
+}
+
+/* ---------- cofres: 27 casilleros por bloque ---------- */
+export class Chests {
+  constructor() { this.map = new Map(); }
+  get(key) { let c = this.map.get(key); if (!c) this.map.set(key, c = new Array(27).fill(null)); return c; }
+  remove(key) { const c = this.map.get(key); this.map.delete(key); return c ? c.filter(Boolean) : []; }
+  toJSON() { return [...this.map].filter(([, a]) => a.some(Boolean)); }
   load(a) { this.map = new Map(Array.isArray(a) ? a : []); }
 }
 

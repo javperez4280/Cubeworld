@@ -10,6 +10,10 @@ Juego de bloques 3D en el navegador, con un mundo enorme que se genera por chunk
 ## Progreso
 Madera → tablas y palos → mesa de crafteo → herramientas de madera → piedra → horno y antorchas (carbón) → hierro → oro y diamante.
 Con plumas de pollo y palos se hacen **alas de plumas** para planear.
+Biomas: pradera (roble), bosque de abedules, nieve (pinos y hielo) y desierto (arena, arenisca y cactus).
+Minerales: carbón, cobre, hierro, oro, diamante y rubí. Grava da pedernal para flechas.
+Bloques con función: cama (dormir de noche sin monstruos cerca y reaparecer ahí), cofre, puerta, farol y lámpara de cristal (iluminan y evitan monstruos).
+Armas: espadas, lanza de cobre (pega más lejos), espada de rubí y arco con flechas.
 
 ## Archivos
 - `public/index.html`: la página.

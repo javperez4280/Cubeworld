@@ -1,7 +1,8 @@
 /* Mobs (animales y monstruos) con barra de vida, y los ítems que quedan tirados en el piso. */
 import { B, I, iconTexture } from './blocks.js';
 import { moveEnt, inWater } from './physics.js';
-import { WH } from './world.js';
+import { WH, isSolid } from './world.js';
+const arrowGeo = new THREE.BoxGeometry(.06, .06, .7), arrowMat = new THREE.MeshLambertMaterial({ color: 0x8a6a40 });
 
 const rnd = (a, b) => a + Math.random() * (b - a);
 const ri = (a, b) => Math.floor(rnd(a, b + 1));
@@ -103,13 +104,14 @@ function drawBar(sp, ratio) {
 
 export class Mobs {
   constructor(scene, world) {
-    this.scene = scene; this.world = world; this.list = []; this.items = [];
+    this.scene = scene; this.world = world; this.list = []; this.items = []; this.arrows = [];
     this.spawnT = 0; this.hostT = 0; this.lightT = 0;
   }
   clear() {
     for (const m of this.list) this.scene.remove(m.g);
     for (const it of this.items) this.scene.remove(it.sp);
-    this.list = []; this.items = [];
+    for (const a of this.arrows) this.scene.remove(a.mesh);
+    this.list = []; this.items = []; this.arrows = [];
   }
   spawn(type, x, y, z) {
     const T = TYPES[type], { g, legs, arms } = buildModel(type);
@@ -157,6 +159,38 @@ export class Mobs {
     const it = { id, n, d, x, y, z, vx: vx ?? rnd(-1.5, 1.5), vy: vy ?? 3.5, vz: vz ?? rnd(-1.5, 1.5), hw: .12, h: .25, age: 0, sp };
     sp.position.set(x, y + .2, z); this.scene.add(sp); this.items.push(it);
     return it;
+  }
+  /* flecha disparada por el jugador */
+  shoot(x, y, z, vx, vy, vz, dmg) {
+    const mesh = new THREE.Mesh(arrowGeo, arrowMat); mesh.position.set(x, y, z);
+    this.scene.add(mesh); this.arrows.push({ x, y, z, vx, vy, vz, dmg, mesh, age: 0, stuck: false });
+  }
+  updateArrows(dt, ctx) {
+    const W = this.world, P = ctx.player;
+    for (const a of this.arrows) {
+      a.age += dt;
+      if (!a.stuck) {
+        const sp = Math.hypot(a.vx, a.vy, a.vz), n = Math.max(1, Math.ceil(sp * dt / .2)), h = dt / n;
+        for (let k = 0; k < n && !a.remove && !a.stuck; k++) {
+          a.vy -= 15 * h; a.x += a.vx * h; a.y += a.vy * h; a.z += a.vz * h;
+          for (const m of this.list) {
+            if (m.dead || a.x < m.x - m.hw - .1 || a.x > m.x + m.hw + .1 || a.z < m.z - m.hw - .1 || a.z > m.z + m.hw + .1 || a.y < m.y || a.y > m.y + m.h) continue;
+            this.hit(m, a.dmg, a.x - a.vx * .1, a.z - a.vz * .1); a.remove = true; break;
+          }
+          if (!a.remove && isSolid(W.get(Math.floor(a.x), Math.floor(a.y), Math.floor(a.z)))) {
+            a.x -= a.vx * h * .6; a.y -= a.vy * h * .6; a.z -= a.vz * h * .6; a.stuck = true; a.age = 0;
+          }
+        }
+        if (!a.stuck && !a.remove) { a.mesh.position.set(a.x, a.y, a.z); a.mesh.lookAt(a.x + a.vx, a.y + a.vy, a.z + a.vz); }
+        if (a.age > 12) a.remove = true;
+      } else {
+        a.mesh.position.set(a.x, a.y, a.z);
+        if (ctx.survival && P.alive && a.age > .5 && Math.hypot(P.x - a.x, P.y + .9 - a.y, P.z - a.z) < 1.6 && ctx.pickup({ id: I.ARROW, n: 1 }) === 0) a.remove = true;
+        if (a.age > 60) a.remove = true;
+      }
+      if (a.remove) this.scene.remove(a.mesh);
+    }
+    this.arrows = this.arrows.filter(a => !a.remove);
   }
   countNear(x, z, r, pred) { let n = 0; for (const m of this.list) if (!m.dead && pred(m) && Math.hypot(m.x - x, m.z - z) < r) n++; return n; }
 
@@ -258,6 +292,7 @@ export class Mobs {
     }
     this.items = this.items.filter(it => !it.remove);
 
+    this.updateArrows(dt, ctx);
     this.spawner(dt, ctx);
   }
 
@@ -274,7 +309,8 @@ export class Mobs {
           const sx = x + ri(-2, 2), sz = z + ri(-2, 2);
           if (!W.loaded(sx, sz)) continue;
           const y = W.topY(sx, sz);
-          if (y < 1 || y > WH - 4 || W.get(sx, y, sz) !== B.GRASS || W.get(sx, y + 1, sz) !== 0 || W.get(sx, y + 2, sz) !== 0) continue;
+          const gb = W.get(sx, y, sz);
+          if (y < 1 || y > WH - 4 || (gb !== B.GRASS && gb !== B.SNOW_GRASS) || W.get(sx, y + 1, sz) !== 0 || W.get(sx, y + 2, sz) !== 0) continue;
           this.spawn(type, sx + .5, y + 1, sz + .5);
         }
       }
@@ -288,7 +324,7 @@ export class Mobs {
       const a = rnd(0, 6.28), d = rnd(18, 34), x = Math.floor(P.x + Math.sin(a) * d), z = Math.floor(P.z + Math.cos(a) * d);
       if (W.loaded(x, z)) {
         const y = W.topY(x, z), g = W.get(x, y, z);
-        if (y > 0 && g !== B.WATER && g !== B.LEAVES && W.get(x, y + 1, z) === 0 && W.get(x, y + 2, z) === 0 && !W.torchNear(x, y, z, 9)) this.spawn(type, x + .5, y + 1, z + .5);
+        if (y > 0 && g !== B.WATER && g !== B.LEAVES && g !== B.BIRCH_LEAVES && g !== B.PINE_LEAVES && g !== B.ICE && W.get(x, y + 1, z) === 0 && W.get(x, y + 2, z) === 0 && !W.torchNear(x, y, z, 9)) this.spawn(type, x + .5, y + 1, z + .5);
       }
       return;
     }

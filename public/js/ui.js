@@ -122,6 +122,14 @@ function quickMove(C, s) {
   const it = ITEMS[s.id];
   // equipar con shift
   if (it && it.slot && C.inInv) { const k = it.slot; if (!inv.equip[k]) { inv.equip[k] = s; C.set(null); return; } }
+  if (C.inInv && view && view.kind === 'chest') {      // del inventario al cofre
+    const box = ctx.chests.get(view.key), ms = maxStack(s.id);
+    let n = s.n;
+    for (let i = 0; i < 27 && n > 0; i++) { const t = box[i]; if (t && t.id === s.id && t.n < ms) { const k = Math.min(n, ms - t.n); t.n += k; n -= k; } }
+    for (let i = 0; i < 27 && n > 0; i++) if (!box[i]) { box[i] = { ...s, n }; n = 0; }
+    if (n <= 0) C.set(null); else s.n = n;
+    return;
+  }
   if (C.inInv !== undefined && C.inInv) {
     // de la mochila a la barra y al revés
     const from = C.index, toHot = from >= 9;
@@ -185,7 +193,7 @@ export function render() {
   const inv = ctx.inv, top = $('invTop'), main = $('invMain'), hot = $('invHot');
   top.textContent = ''; main.textContent = ''; hot.textContent = '';
   const creative = view.kind === 'creative';
-  $('invTitle').textContent = { inv: 'Inventario', table: 'Mesa de crafteo', furnace: 'Horno', creative: 'Bloques' }[view.kind];
+  $('invTitle').textContent = { inv: 'Inventario', table: 'Mesa de crafteo', furnace: 'Horno', creative: 'Bloques', chest: 'Cofre' }[view.kind];
 
   if (creative) {
     const s = section('Tocá un bloque para ponerlo en la barra');
@@ -201,6 +209,15 @@ export function render() {
       grid.append(el);
     }
     s.append(grid); top.append(s);
+  } else if (view.kind === 'chest') {
+    const box = ctx.chests.get(view.key);
+    const s = section('Cofre');
+    const grid = document.createElement('div'); grid.className = 'grid g9';
+    for (let i = 0; i < 27; i++) { const el = slotEl(box[i]); const C = arr(box, i); C.inChest = true; bind(el, C); grid.append(el); }
+    s.append(grid);
+    const help = document.createElement('p'); help.className = 'help'; help.style.maxWidth = 'none';
+    help.textContent = ctx.isTouch ? 'Tocá para mover cosas entre el cofre y tu inventario.' : 'Shift + click pasa las cosas de un lado al otro.';
+    s.append(help); top.append(s);
   } else if (view.kind === 'furnace') {
     const f = ctx.furnaces.get(view.key);
     const s = section('Horno');

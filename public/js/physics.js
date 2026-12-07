@@ -1,12 +1,13 @@
 /* Choques con los bloques, para el jugador, los mobs y los ítems tirados. */
-import { B } from './blocks.js';
+import { B, BLOCKS } from './blocks.js';
+const HGT = new Float32Array(256).fill(1); BLOCKS.forEach((d, id) => { if (d && d.hgt) HGT[id] = d.hgt; });   // bloques bajos (cama)
 import { isSolid } from './world.js';
 
 export function collides(world, x, y, z, hw, h) {
   for (let bx = Math.floor(x - hw); bx <= Math.floor(x + hw - 1e-4); bx++)
     for (let by = Math.floor(y); by <= Math.floor(y + h - 1e-4); by++)
       for (let bz = Math.floor(z - hw); bz <= Math.floor(z + hw - 1e-4); bz++)
-        if (isSolid(world.get(bx, by, bz))) return true;
+        { const b = world.get(bx, by, bz); if (isSolid(b) && (HGT[b] >= 1 || y < by + HGT[b])) return true; }
   return false;
 }
 
